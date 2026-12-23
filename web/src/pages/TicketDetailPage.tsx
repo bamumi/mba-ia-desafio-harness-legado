@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/error'
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getCurrentUser } from '../api/auth'
@@ -14,9 +15,9 @@ import {
 } from '../api/tickets'
 import StatusBadge from '../components/StatusBadge'
 import { categoryLabels, formatBytes, formatDate, priorityLabels } from '../utils/format'
-import type { TicketCategory, TicketPriority, TriageStatus } from '../../../api/src/domain/ticket'
+import { apiUrl } from '../config/api'
 
-function triageText(triageStatus: TriageStatus, category: TicketCategory | null, priority: TicketPriority | null) {
+function triageText(triageStatus: TicketDetail['triageStatus'], category: TicketDetail['category'], priority: TicketDetail['priority']) {
   if (triageStatus === 'pending') return 'Em triagem'
   if (triageStatus === 'failed') return 'Triagem falhou'
   return `${categoryLabels[category || ''] || '-'} / prioridade ${priorityLabels[priority || ''] || '-'}`
@@ -34,7 +35,7 @@ export default function TicketDetailPage() {
   const load = useCallback(() => {
     getTicket(id!)
       .then(setTicket)
-      .catch((err) => setError(err.message))
+      .catch((err: unknown) => setError(errorMessage(err)))
   }, [id])
 
   useEffect(() => {
@@ -52,8 +53,8 @@ export default function TicketDetailPage() {
     try {
       await action()
       load()
-    } catch (err: any) {
-      setActionError(err.message)
+    } catch (err) {
+      setActionError(errorMessage(err))
     }
   }
 
@@ -70,8 +71,8 @@ export default function TicketDetailPage() {
     try {
       const data = await suggestReply(id!)
       setBody(data.suggestion)
-    } catch (err: any) {
-      setActionError(err.message)
+    } catch (err) {
+      setActionError(errorMessage(err))
     }
   }
 
@@ -86,8 +87,7 @@ export default function TicketDetailPage() {
   }
 
   async function handleDownload(attachment: Attachment) {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000'
-    const res = await fetch(`${apiUrl}/api/attachments/${attachment.id}/download`, {
+    const res = await fetch(apiUrl(`/attachments/${attachment.id}/download`), {
       headers: { Authorization: `Bearer ${getToken()}` },
     })
     if (!res.ok) {

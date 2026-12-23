@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/error'
 import { useEffect, useState } from 'react'
 import { getCurrentUser } from '../api/auth'
 import { getStats, Stats } from '../api/stats'
@@ -30,7 +31,7 @@ export default function StatsPage() {
     if (user?.role !== 'admin') return
     getStats()
       .then(setStats)
-      .catch((err) => setError(err.message))
+      .catch((err: unknown) => setError(errorMessage(err)))
   }, [])
 
   if (user?.role !== 'admin') return <p className="error">Acesso restrito ao admin.</p>
