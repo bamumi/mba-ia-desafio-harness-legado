@@ -1,3 +1,12 @@
+x-api-environment: &api-environment
+  DATABASE_URL: postgresql://balcao:balcao@db:5432/balcao
+  NODE_ENV: development
+  PORT: '4000'
+  JWT_SECRET: '${BALCAO_JWT_SECRET:-dev-secret}'
+  AI_MODE: fake
+  UPLOAD_DIR: /balcao/uploads
+  TRIAGE_INTERVAL_MS: '2000'
+
 services:
   db:
     image: postgres:16
@@ -5,10 +14,65 @@ services:
       POSTGRES_USER: balcao
       POSTGRES_PASSWORD: balcao
       POSTGRES_DB: balcao
-    ports:
-      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "balcao", "-d", "balcao"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  migrate:
+    image: "${BALCAO_PROJECT}-api"
+    pull_policy: never
+    environment: *api-environment
+    command: ["sh", "-ec", "npx --no-install prisma migrate deploy && ./node_modules/.bin/tsx prisma/seed.ts"]
+  api:
+    image: "${BALCAO_PROJECT}-api"
+    build: ./api
+    init: true
+    environment: *api-environment
+    command: ["./node_modules/.bin/tsx", "src/main.ts"]
+    ports:
+      - target: 4000
+        host_ip: 127.0.0.1
+    volumes:
+      - ./.balcao/uploads:/balcao/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  worker:
+    image: "${BALCAO_PROJECT}-api"
+    pull_policy: never
+    init: true
+    environment: *api-environment
+    command: ["./node_modules/.bin/tsx", "src/jobs/triage-worker.ts"]
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    image: "${BALCAO_PROJECT}-web"
+    build: ./web
+    init: true
+    environment:
+      VITE_API_URL: ''
+      BALCAO_API_PROXY_TARGET: http://api:4000
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    ports:
+      - target: 5173
+        host_ip: 127.0.0.1
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 
 volumes:
   pgdata:
