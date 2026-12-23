@@ -1,0 +1,2 @@
+import { PrismaClient as DbConnection } from '@prisma/client'
+export const databaseExample = new DbConnection()

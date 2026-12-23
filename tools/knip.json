@@ -1,0 +1,3 @@
+{
+  "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}", "!dist/**", "!coverage/**"]
+}
