@@ -1,6 +1,7 @@
 import { app } from './http/app'
+import { runtimeConfig } from './config/runtime'
 
-const port = process.env.PORT || 4000
+const port = runtimeConfig().port
 
 app.listen(port, () => {
   console.log(`API rodando em http://localhost:${port}`)
