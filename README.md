@@ -1,99 +1,74 @@
 # Balcão
 
-Central de chamados. Clientes abrem chamados, uma IA faz a triagem (categoria e prioridade) em segundo plano, atendentes assumem, respondem e resolvem, e o admin acompanha as estatísticas.
+Central de chamados em Express, Prisma, Postgres, React e Vite. O worker de triagem continua separado da API, e a classificação fake é o padrão no ambiente local.
 
-- `api/`: API em Express + Prisma e o worker de triagem.
-- `web/`: front em React + Vite.
-- `blackbox/`: testes caixa-preta da API.
+## Como rodar
 
-## Pré-requisitos
+Pré-requisitos: Git, Node.js 22 ou superior (LTS), Docker com Compose v2 ou compatível, e Bash para o kit oficial. Em Windows, o enunciado recomenda WSL.
 
-- Node.js 22 ou superior
-- Docker com `docker compose`
-
-## Como subir
-
-Siga os passos na ordem. Cada parte roda em um terminal separado.
-
-**1.** Na raiz do projeto, suba o banco (Postgres 16 na porta 5432, banco `balcao`, usuário e senha `balcao`):
-
-```bash
-docker compose up -d
+```sh
+node scripts/env.mjs up
+npm run gates
+node scripts/env.mjs down
 ```
 
-**2.** Instale as dependências da API e crie o `.env`:
+A partir de um clone limpo, `up` instala as dependências necessárias, configura o hook, migra e prepara o banco e inicia API, worker e front. A saída informa quatro linhas: `API:`, `Front:`, `Banco:` e `Anexos:`. Abra a URL da linha `Front:`. A repetição do comando reutiliza os dados. `down` derruba só a cópia da pasta atual, preservando o banco e os anexos dessa cópia.
 
-```bash
-cd api && npm install && cp .env.example .env
+A suíte de referência é a do repositório original. Rode-a contra cada valor da linha `API:`:
+
+```sh
+git clone https://github.com/devfullcycle/mba-ia-desafio-harness-legado.git base-oficial
+npm --prefix base-oficial/blackbox ci
+API_URL="$URL_API_DA_COPIA" npm --prefix base-oficial/blackbox test
 ```
 
-**3.** Ainda dentro de `api/`, rode as migrations e a seed:
+Para verificar duas cópias descartáveis, informe os dois endereços `Front:` e os dois caminhos da linha `Anexos:`. O teste cria chamados de exemplo:
 
-```bash
-npx prisma migrate deploy && npm run seed
+```sh
+node scripts/verify-isolation.mjs "$FRONT_A" "$ANEXOS_A" "$FRONT_B" "$ANEXOS_B"
 ```
 
-**4.** Ainda dentro de `api/`, suba a API (porta 4000):
-
-```bash
-npm run dev
-```
-
-**5.** Em outro terminal, a partir da raiz, suba o worker de triagem:
-
-```bash
-cd api && npm run worker
-```
-
-**6.** Em outro terminal, a partir da raiz, suba o front (porta 5173):
-
-```bash
-cd web && npm install && npm run dev
-```
-
-Abra http://localhost:5173.
+O script exercita o proxy do front, login com a conta de teste, triagem pelo worker, separação dos chamados e a presença do arquivo só na pasta certa. A navegação pelo formulário do front e a parada seletiva continuam itens de verificação separados.
 
 ## Contas da seed
 
-| Papel | E-mail | Senha |
-|---|---|---|
-| admin | `admin@balcao.dev` | `Admin@123` |
-| atendente | `agente@balcao.dev` | `Agente@123` |
-| cliente | `cliente@balcao.dev` | `Cliente@123` |
+| Papel | E-mail | Senha de teste |
+| --- | --- | --- |
+| Admin | admin@balcao.dev | `Admin@123` |
+| Atendente | agente@balcao.dev | `Agente@123` |
+| Cliente | cliente@balcao.dev | `Cliente@123` |
 
-## IA
+São contas do ambiente de desenvolvimento. Não exponha esse ambiente fora do próprio computador.
 
-Por padrão a API usa o modo fake (`AI_MODE=fake` no `.env`), que classifica os chamados por palavras-chave e não precisa de chave nenhuma. Para usar a OpenAI, coloque `AI_MODE=openai` e preencha `OPENAI_API_KEY`.
+## Gates
 
-## Testes
+`npm run gates` roda todos os controles, sem parar na primeira violação. Cada linha final identifica a regra e o arquivo; para dependência não utilizada, identifica também o pacote.
 
-**Unitários**, dentro de `api/` (não precisam de banco):
+| Regra | Controle |
+| --- | --- |
+| G1 | Tipos da API e do front, sem gerar arquivos |
+| G2 | ESLint, incluindo código não usado e `any` explícito |
+| G3 | Testes unitários da API |
+| G4 | HTTP não importa Prisma ou repositórios |
+| G5 | Acesso às variáveis de ambiente fica em config |
+| G6 | Serviços não importam Express, Multer ou HTTP |
+| G7 | Só integrações da API importam OpenAI |
+| G8 | Front não importa fonte da API |
+| G9 | Grafo sem ciclos de imports, inclusive tipos |
+| G10 | Knip: arquivos, exports, tipos e dependências sem uso |
+| G11 | Sem diretivas de supressão nas fontes |
+| G12 | URL local padrão da API só no config do front |
+| G13 | Criação de PrismaClient só na camada de repositório |
 
-```bash
-npm test
-```
+Veja [ferramentas, justificativas e exemplos de G12/G13](tools/gates.md). O hook verifica tipos e lint e recusa arquivos checados com versões diferentes no índice e na pasta de trabalho. Para testar o uso da origem da API sem inferir pelo bundle minificado: `npm --prefix web run verify:api-origin`. Em uma cópia limpa com os gates passando, rode `bash kit-gates/verificar.sh . "npm run gates"`.
 
-**Integração**, dentro de `api/`. Eles usam um banco separado, `balcao_test`, que precisa ser criado e migrado na mão antes da primeira vez. Com o banco do passo 1 no ar, a partir da raiz:
+## Decisões
 
-```bash
-docker compose exec db psql -U balcao -c "CREATE DATABASE balcao_test"
-cd api
-DATABASE_URL=postgresql://balcao:balcao@localhost:5432/balcao_test npx prisma migrate deploy
-npm run test:integration
-```
+- Cada worktree tem um projeto Compose derivado do caminho absoluto. O banco e a rede são privados, a pasta de anexos está dentro da worktree, e o Docker aloca portas com vínculo ao loopback. O front de cada projeto usa um proxy da mesma origem para chegar à API da própria rede.
+- A seed é transacional e pode ser executada de novo sem recriar exemplos ou alterar dados de chamados existentes. A API só atende depois das migrations e da seed.
+- A refatoração separa adaptadores HTTP, serviços e repositórios. Tráfego de upload cruza essa fronteira como um objeto de dados. O front conhece o contrato HTTP, não os tipos da implementação da API. A configuração de ambiente é centralizada e o código/dependências sem uso são removidos.
+- `AGENTS.md` é um índice de execução e fronteiras, não uma cópia do enunciado. `CLAUDE.md` redireciona para ele. As verificações ficam no código e no hook, não só nas instruções.
 
-**Caixa-preta**, com a API e o worker no ar (passos 4 e 5), a partir da raiz:
+## Registro de incidentes
 
-```bash
-cd blackbox && npm install && npm test
-```
-
-## Problemas comuns
-
-- **Porta 4000 ocupada**: tem outra API rodando. Descubra o processo com `lsof -i :4000` e mate com `kill -9 <pid>`.
-- **Porta 5173 ocupada**: o Vite não troca de porta sozinho. Mate o processo que está nela, do mesmo jeito.
-- **Porta 5432 ocupada**: provavelmente tem um Postgres instalado na máquina. Pare ele (`sudo service postgresql stop`) antes do passo 1.
-- **A seed falha com "Unique constraint failed"**: a seed já rodou nesse banco. Para começar do zero, rode `docker compose down -v` e volte ao passo 1.
-- **Chamado fica "Em triagem" para sempre**: o worker não está rodando. Veja o passo 5.
-- **Erro de CORS no navegador**: abra o front em `http://localhost:5173`, e não em `127.0.0.1`.
-- **Os anexos sumiram**: eles ficam em `/tmp/balcao/uploads`, que é apagado quando a máquina reinicia.
+Veja [erros observados e reforços do harness](docs/incidentes.md).
