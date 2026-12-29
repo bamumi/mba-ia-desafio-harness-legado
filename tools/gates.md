@@ -1,6 +1,6 @@
 # Gates do Balcão
 
-No checkout, rode `npm ci` na raiz (o comando de subida já prepara as dependências), depois `npm run gates`. A saída de falha termina com `ID arquivo detalhe`, inclusive o nome de dependência sem uso. O hook executa `npm run gates -- --quick` (G1 e G2).
+No checkout, rode `node scripts/env.mjs up` para instalar as dependências e gerar o cliente Prisma usado pelos gates do host; depois rode `npm run gates`. A saída de falha termina com `ID arquivo detalhe`, inclusive o nome de dependência sem uso. O hook executa `npm run gates -- --quick` (G1 e G2).
 
 | ID | Implementação |
 | --- | --- |

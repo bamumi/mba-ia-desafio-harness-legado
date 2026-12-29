@@ -60,6 +60,10 @@ function up() {
   const hook = join(root, '.githooks', 'pre-commit')
   if (!existsSync(hook)) throw new Error('Hook versionado ausente: ' + hook)
   for (const dir of [root, join(root, 'api'), join(root, 'web')]) install(dir)
+  // The Docker-generated client is not available to host-side gates or the Git hook.
+  const apiDir = join(root, 'api')
+  run(process.execPath, [join(apiDir, 'node_modules', 'prisma', 'build', 'index.js'),
+    'generate', '--schema', 'prisma/schema.prisma'], { cwd: apiDir })
   run('git', ['config', '--local', 'core.hooksPath', '.githooks'])
   mkdirSync(uploads, { recursive: true })
   if (!existsSync(secretPath)) writeFileSync(secretPath, randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' })

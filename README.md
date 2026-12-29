@@ -12,7 +12,7 @@ npm run gates
 node scripts/env.mjs down
 ```
 
-A partir de um clone limpo, `up` instala as dependências necessárias, configura o hook, migra e prepara o banco e inicia API, worker e front. A saída informa quatro linhas: `API:`, `Front:`, `Banco:` e `Anexos:`. Abra a URL da linha `Front:`. A repetição do comando reutiliza os dados. `down` derruba só a cópia da pasta atual, preservando o banco e os anexos dessa cópia.
+A partir de um clone limpo, `up` instala as dependências necessárias, gera o cliente Prisma para os gates locais e configura o hook, migra e prepara o banco e inicia API, worker e front. A saída informa quatro linhas: `API:`, `Front:`, `Banco:` e `Anexos:`. Abra a URL da linha `Front:`. A repetição do comando reutiliza os dados. `down` derruba só a cópia da pasta atual, preservando o banco e os anexos dessa cópia.
 
 A suíte de referência é a do repositório original. Rode-a contra cada valor da linha `API:`:
 
